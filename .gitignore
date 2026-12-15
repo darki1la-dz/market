@@ -1,0 +1,5 @@
+data/*.jsonl
+data/summary.json
+__pycache__/
+*.pyc
+.env

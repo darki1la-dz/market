@@ -1,0 +1,53 @@
+name: bodyashop
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_DB: market
+      CLICKHOUSE_USER: student
+      CLICKHOUSE_PASSWORD: student_local
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:8123:8123"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./sql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "student", "--password", "student_local", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  loader:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: student
+      CLICKHOUSE_PASSWORD: student_local
+    command: ["python", "scripts/pipeline.py"]
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+  grafana:
+    image: grafana/grafana:12.3.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: student_local
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.11.2
+      GF_USERS_DEFAULT_LANGUAGE: ru-RU
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      loader:
+        condition: service_completed_successfully
+volumes:
+  clickhouse_data:
+  grafana_data:
